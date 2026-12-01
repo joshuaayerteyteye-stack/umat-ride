@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UMaT Ride — Tarkwa Campus Mobility</title>
-  <script src="/socket.io/socket.io.js"></script>
+  <script src="https://socket.io"></script>
   <link rel="stylesheet" href="https://unpkg.com" />
   <script src="https://unpkg.com"></script>
   <style>
@@ -12,7 +12,7 @@
     body { margin: 0; background: #0f172a; color: #f8fafc; }
     header { background: #1e293b; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eab308; }
     header h1 { margin: 0; font-size: 1.2rem; color: #eab308; }
-    .badge { background: #22c55e; color: #052e16; padding: 4px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 700; }
+    .badge { background: #f59e0b; color: #052e16; padding: 4px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 700; }
     #map { height: 240px; width: 100%; border-bottom: 1px solid #334155; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
     @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
@@ -96,7 +96,7 @@
 </div>
 
 <script>
-  const socket = io();
+  const socket = io({ transports: ['polling', 'websocket'] });
   let currentRideId = null;
   let pendingRide = null;
   const driverId = 'DRV-' + Math.floor(1000 + Math.random() * 9000);
@@ -108,37 +108,57 @@
   }).addTo(map);
   L.marker([5.2986, -1.9992]).addTo(map).bindPopup('<b>UMaT Campus</b><br>Tarkwa, Western Region').openPopup();
 
-  socket.on('connect', () => {
-    document.getElementById('connStatus').textContent = '● Live Socket Connected';
-  });
-
   function log(elId, text) {
     const box = document.getElementById(elId);
     box.innerHTML += `<div>• ${text}</div>`;
     box.scrollTop = box.scrollHeight;
   }
 
+  socket.on('connect', () => {
+    const badge = document.getElementById('connStatus');
+    badge.textContent = '● Live Socket Connected';
+    badge.style.background = '#22c55e';
+    log('studentLog', 'Connected to UMaT Ride live server.');
+    log('driverLog', 'Connected to UMaT Ride live server.');
+  });
+
+  socket.on('connect_error', (err) => {
+    const badge = document.getElementById('connStatus');
+    badge.textContent = '⚠ Connection Error';
+    badge.style.background = '#ef4444';
+    log('studentLog', 'Socket error: ' + err.message);
+  });
+
   async function estimateFare() {
     const pickupEl = document.getElementById('pickup');
     const distanceKm = Number(pickupEl.options[pickupEl.selectedIndex].dataset.km);
     const rideType = document.getElementById('rideType').value;
 
-    const res = await fetch('/api/estimate-fare', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ distanceKm, rideType })
-    });
-    const data = await res.json();
-    document.getElementById('fareDisplay').textContent = `Estimated Fare: GH₵ ${data.fare.toFixed(2)}`;
-    return data.fare;
+    try {
+      const res = await fetch('/api/estimate-fare', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ distanceKm, rideType })
+      });
+      const data = await res.json();
+      document.getElementById('fareDisplay').textContent = `Estimated Fare: GH₵ ${data.fare.toFixed(2)}`;
+      return data.fare;
+    } catch (e) {
+      return 13.00;
+    }
   }
 
   async function requestRide() {
+    if (!socket.connected) {
+      log('studentLog', '⏳ Still connecting to server... please wait a few seconds.');
+      return;
+    }
     const fare = await estimateFare();
     const pickup = document.getElementById('pickup').value;
     const destination = document.getElementById('destination').value;
     const rideType = document.getElementById('rideType').value;
 
+    log('studentLog', 'Sending ride request...');
     socket.emit('student:request_ride', {
       studentId: 'STU-UMAT-01',
       pickup,
@@ -154,6 +174,10 @@
   });
 
   function goOnline() {
+    if (!socket.connected) {
+      log('driverLog', '⏳ Still connecting to server... please wait a few seconds.');
+      return;
+    }
     const name = document.getElementById('driverName').value;
     socket.emit('driver:online', {
       driverId,
@@ -162,7 +186,7 @@
       lng: -1.9980
     });
     L.marker([5.2995, -1.9980]).addTo(map).bindPopup(`<b>${name}</b><br>Available`).openPopup();
-    log('driverLog', `You are ONLINE in Tarkwa as ${name}`);
+    log('driverLog', `✅ You are ONLINE in Tarkwa as ${name}`);
   }
 
   socket.on('driver:new_request', (ride) => {
