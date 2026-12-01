@@ -3,77 +3,78 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#eab308" />
+  <link rel="manifest" href="/manifest.json" />
   <title>UMaT Ride — Tarkwa Campus Mobility</title>
   <style>
     * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
     body { margin: 0; background: #0f172a; color: #f8fafc; }
-    header { background: #1e293b; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eab308; }
-    header h1 { margin: 0; font-size: 1.2rem; color: #eab308; }
-    .badge { background: #f59e0b; color: #052e16; padding: 5px 12px; border-radius: 99px; font-size: 0.78rem; font-weight: 700; }
-    .map-container { background: #0b1120; border-bottom: 1px solid #334155; padding: 10px 16px; }
-    .map-header { display: flex; justify-content: space-between; font-size: 0.8rem; color: #94a3b8; margin-bottom: 6px; }
-    svg { width: 100%; height: 180px; background: #131c31; border-radius: 10px; border: 1px solid #1e293b; display: block; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
+    header { background: #1e293b; padding: 12px 18px; display: flex; flex-wrap: wrap; gap: 10px; justify-content: space-between; align-items: center; border-bottom: 2px solid #eab308; }
+    header h1 { margin: 0; font-size: 1.15rem; color: #eab308; }
+    .tabs { display: flex; gap: 6px; background: #0f172a; padding: 4px; border-radius: 10px; border: 1px solid #334155; }
+    .tab { padding: 6px 12px; border-radius: 7px; font-size: 0.8rem; font-weight: 700; cursor: pointer; color: #94a3b8; border: none; background: transparent; margin: 0; width: auto; }
+    .tab.active { background: #eab308; color: #0f172a; }
+    .badge { background: #22c55e; color: #052e16; padding: 5px 12px; border-radius: 99px; font-size: 0.75rem; font-weight: 700; }
+    .map-wrap { background: #0b1120; border-bottom: 1px solid #334155; padding: 12px 20px; }
+    .map-title { font-size: 0.8rem; color: #94a3b8; margin-bottom: 6px; display: flex; justify-content: space-between; }
+    svg { width: 100%; height: 145px; background: #131c31; border-radius: 10px; border: 1px solid #1e293b; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; max-width: 1100px; margin: 0 auto; }
+    .grid.single { grid-template-columns: 1fr; max-width: 560px; }
     @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
     .card { background: #1e293b; border-radius: 12px; padding: 16px; border: 1px solid #334155; }
     .card h2 { margin-top: 0; font-size: 1rem; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 8px; }
     label { display: block; font-size: 0.8rem; color: #94a3b8; margin: 10px 0 4px; }
     select, input, button { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 0.9rem; }
-    button { background: #eab308; color: #0f172a; font-weight: 700; border: none; cursor: pointer; margin-top: 12px; transition: opacity 0.2s; }
+    button { background: #eab308; color: #0f172a; font-weight: 700; border: none; cursor: pointer; margin-top: 12px; }
     button:hover:not(:disabled) { background: #facc15; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
     button.secondary { background: #3b82f6; color: #fff; }
-    button.secondary:hover:not(:disabled) { background: #60a5fa; }
     button.success { background: #22c55e; color: #052e16; }
-    button.success:hover:not(:disabled) { background: #4ade80; }
-    .fare-box { background: #0f172a; padding: 10px; border-radius: 8px; margin-top: 10px; text-align: center; font-weight: bold; color: #22c55e; border: 1px solid #1e293b; }
-    .log { background: #020617; padding: 10px; border-radius: 8px; height: 125px; overflow-y: auto; font-size: 0.82rem; color: #cbd5e1; margin-top: 10px; line-height: 1.45; }
+    .fare-box { background: #0f172a; padding: 10px; border-radius: 8px; margin-top: 10px; text-align: center; font-weight: bold; color: #22c55e; }
+    .status-box { background: #020617; padding: 10px; border-radius: 8px; min-height: 100px; max-height: 140px; overflow-y: auto; font-size: 0.82rem; color: #cbd5e1; margin-top: 10px; line-height: 1.5; }
     .chat-row { display: flex; gap: 6px; margin-top: 8px; }
-    .chat-row button { width: auto; margin-top: 0; padding: 0 16px; }
+    .chat-row button { width: auto; margin-top: 0; padding: 0 14px; }
+    .hidden { display: none !important; }
   </style>
 </head>
 <body>
 
 <header>
   <h1>🚕 UMaT Ride — Tarkwa</h1>
-  <span class="badge" id="connStatus">Connecting...</span>
+  <div class="tabs">
+    <button class="tab active" id="tab-all" onclick="setView('all')">Split View</button>
+    <button class="tab" id="tab-student" onclick="setView('student')">🎓 Student App</button>
+    <button class="tab" id="tab-driver" onclick="setView('driver')">🛺 Driver App</button>
+  </div>
+  <span class="badge" id="connStatus">● Live Server Connected</span>
 </header>
 
-<div class="map-container">
-  <div class="map-header">
-    <span>📍 Live Tarkwa Campus & Town Route Map</span>
-    <span id="driverCountBadge">0 Drivers Online</span>
+<div class="map-wrap">
+  <div class="map-title">
+    <span>🗺️ Tarkwa Live Campus & Town Route</span>
+    <span id="driverCount">0 Drivers Online</span>
   </div>
-  <svg viewBox="0 0 800 180">
-    <!-- Tarkwa Roads -->
-    <path d="M 80 130 Q 260 50, 420 95 T 720 60" fill="none" stroke="#334155" stroke-width="10" stroke-linecap="round" />
-    <path d="M 80 130 Q 260 50, 420 95 T 720 60" fill="none" stroke="#eab308" stroke-width="2" stroke-dasharray="8,8" />
-    
-    <!-- Landmarks -->
-    <circle cx="80" cy="130" r="8" fill="#38bdf8" />
-    <text x="80" y="158" fill="#f8fafc" font-size="12" font-weight="bold" text-anchor="middle">KT Hall / Campus</text>
-
-    <circle cx="270" cy="78" r="8" fill="#38bdf8" />
-    <text x="270" y="58" fill="#f8fafc" font-size="12" font-weight="bold" text-anchor="middle">UMaT Main Gate</text>
-
-    <circle cx="490" cy="96" r="8" fill="#38bdf8" />
-    <text x="490" y="124" fill="#f8fafc" font-size="12" font-weight="bold" text-anchor="middle">Cyanide Junction</text>
-
-    <circle cx="720" cy="60" r="9" fill="#22c55e" />
-    <text x="720" y="38" fill="#22c55e" font-size="12" font-weight="bold" text-anchor="middle">Tarkwa Main Station</text>
-
-    <!-- Live Driver Vehicle Marker -->
-    <g id="vehiclePin" transform="translate(270, 78)" style="display:none;">
-      <circle cx="0" cy="0" r="14" fill="#eab308" opacity="0.3" />
-      <circle cx="0" cy="0" r="7" fill="#eab308" stroke="#0f172a" stroke-width="2" />
-      <text x="0" y="-14" fill="#facc15" font-size="11" font-weight="bold" text-anchor="middle" id="vehicleLabel">🛺 Driver</text>
+  <svg viewBox="0 0 800 145">
+    <line x1="90" y1="80" x2="710" y2="80" stroke="#334155" stroke-width="8" stroke-linecap="round" />
+    <line x1="90" y1="80" x2="710" y2="80" stroke="#eab308" stroke-width="2" stroke-dasharray="10,10" />
+    <circle cx="90" cy="80" r="10" fill="#38bdf8" />
+    <text x="90" y="112" fill="#e2e8f0" font-size="12" text-anchor="middle" font-weight="bold">UMaT Campus</text>
+    <circle cx="300" cy="80" r="8" fill="#94a3b8" />
+    <text x="300" y="112" fill="#94a3b8" font-size="11" text-anchor="middle">UMaT Main Gate</text>
+    <circle cx="510" cy="80" r="8" fill="#94a3b8" />
+    <text x="510" y="112" fill="#94a3b8" font-size="11" text-anchor="middle">Cyanide Junction</text>
+    <circle cx="710" cy="80" r="10" fill="#22c55e" />
+    <text x="710" y="112" fill="#e2e8f0" font-size="12" text-anchor="middle" font-weight="bold">Tarkwa Station</text>
+    <g id="driverPin" transform="translate(300, 42)" style="display:none;">
+      <rect x="-48" y="-16" width="96" height="24" rx="12" fill="#eab308" />
+      <text x="0" y="0" fill="#0f172a" font-size="11" font-weight="bold" text-anchor="middle">🚕 Active Ride</text>
     </g>
   </svg>
 </div>
 
-<div class="grid">
+<div class="grid" id="mainGrid">
   <!-- STUDENT PANEL -->
-  <div class="card">
+  <div class="card" id="studentCard">
     <h2>🎓 Student App (Book a Ride)</h2>
     <label>Pickup Point</label>
     <select id="pickup" onchange="estimateFare()">
@@ -106,11 +107,11 @@
       <input id="studentMsg" placeholder="Chat with driver..." />
       <button class="secondary" onclick="sendChat('Student')">Send</button>
     </div>
-    <div class="log" id="studentLog"><div>• Ready to request a ride around Tarkwa...</div></div>
+    <div class="status-box" id="studentLog">Ready to request a ride around Tarkwa...</div>
   </div>
 
   <!-- DRIVER PANEL -->
-  <div class="card">
+  <div class="card" id="driverCard">
     <h2>🛺 Driver App (Tarkwa Partner)</h2>
     <label>Driver Name & Vehicle</label>
     <input id="driverName" value="Kwame Mensah • Yellow Pragia (WR-4421-24)" />
@@ -123,202 +124,78 @@
       <input id="driverMsg" placeholder="Reply to student..." />
       <button class="secondary" onclick="sendChat('Driver')">Send</button>
     </div>
-    <div class="log" id="driverLog"><div>• Offline. Click "1. Go Online in Tarkwa" first...</div></div>
+    <div class="status-box" id="driverLog">Offline. Click "Go Online" to receive UMaT requests...</div>
   </div>
 </div>
 
 <script>
-  const driverId = 'DRV-' + Math.floor(1000 + Math.random() * 9000);
-  let isDriverOnline = false;
-  let currentRideId = null;
-  let lastRideStatus = null;
-  let renderedChatIds = new Set();
+  let currentFare = 13.00;
+  const myDriverId = 'DRV-' + Math.floor(1000 + Math.random() * 9000);
 
-  function log(elId, text) {
-    const box = document.getElementById(elId);
-    box.innerHTML += `<div>• ${text}</div>`;
-    box.scrollTop = box.scrollHeight;
+  function setView(role) {
+    const grid = document.getElementById('mainGrid');
+    const sCard = document.getElementById('studentCard');
+    const dCard = document.getElementById('driverCard');
+    ['all', 'student', 'driver'].forEach(t => document.getElementById('tab-' + t).classList.remove('active'));
+    document.getElementById('tab-' + role).classList.add('active');
+
+    if (role === 'student') {
+      sCard.classList.remove('hidden');
+      dCard.classList.add('hidden');
+      grid.classList.add('single');
+    } else if (role === 'driver') {
+      dCard.classList.remove('hidden');
+      sCard.classList.add('hidden');
+      grid.classList.add('single');
+    } else {
+      sCard.classList.remove('hidden');
+      dCard.classList.remove('hidden');
+      grid.classList.remove('single');
+    }
   }
+
+  // Support direct URL parameters (?role=student or ?role=driver)
+  const urlRole = new URLSearchParams(window.location.search).get('role');
+  if (urlRole === 'student' || urlRole === 'driver') setView(urlRole);
 
   async function estimateFare() {
     const pickupEl = document.getElementById('pickup');
     const distanceKm = Number(pickupEl.options[pickupEl.selectedIndex].dataset.km);
     const rideType = document.getElementById('rideType').value;
 
-    try {
-      const res = await fetch('/api/estimate-fare', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ distanceKm, rideType })
-      });
-      const data = await res.json();
-      document.getElementById('fareDisplay').textContent = `Estimated Fare: GH₵ ${data.fare.toFixed(2)}`;
-      return data.fare;
-    } catch (e) {
-      return 13.00;
-    }
+    const res = await fetch('/api/estimate-fare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ distanceKm, rideType })
+    });
+    const data = await res.json();
+    currentFare = data.fare;
+    document.getElementById('fareDisplay').textContent = `Estimated Fare: GH₵ ${data.fare.toFixed(2)}`;
   }
 
   async function goOnline() {
     const name = document.getElementById('driverName').value;
-    try {
-      const res = await fetch('/api/driver-online', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ driverId, name })
-      });
-      const data = await res.json();
-      if (data.ok) {
-        isDriverOnline = true;
-        document.getElementById('onlineBtn').textContent = '✅ Online in Tarkwa';
-        document.getElementById('vehiclePin').style.display = 'block';
-        document.getElementById('vehicleLabel').textContent = '🛺 ' + name.split('•')[0].trim();
-        log('driverLog', `You are ONLINE in Tarkwa as ${name}`);
-        syncState();
-      }
-    } catch (e) {
-      log('driverLog', 'Error going online. Please try again.');
-    }
-  }
-
-  async function requestRide() {
-    const fare = await estimateFare();
-    const pickup = document.getElementById('pickup').value;
-    const destination = document.getElementById('destination').value;
-    const rideType = document.getElementById('rideType').value;
-
-    try {
-      const res = await fetch('/api/request-ride', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ studentId: 'STU-UMAT-01', pickup, destination, rideType, fare })
-      });
-      const data = await res.json();
-      if (data.ok) {
-        currentRideId = data.ride.rideId;
-        lastRideStatus = null;
-        renderedChatIds.clear();
-        log('studentLog', `Searching drivers for ${pickup} → ${destination} (GH₵ ${fare.toFixed(2)})...`);
-        syncState();
-      }
-    } catch (e) {
-      log('studentLog', 'Could not send request. Please try again.');
-    }
-  }
-
-  async function acceptRide() {
-    if (!currentRideId) return;
-    try {
-      const res = await fetch('/api/accept-ride', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rideId: currentRideId, driverId })
-      });
-      const data = await res.json();
-      if (data.ok) {
-        document.getElementById('acceptBtn').disabled = true;
-        document.getElementById('completeBtn').disabled = false;
-        document.getElementById('vehiclePin').setAttribute('transform', 'translate(490, 96)');
-        syncState();
-      }
-    } catch (e) {
-      log('driverLog', 'Error accepting ride.');
-    }
-  }
-
-  async function completeRide() {
-    if (!currentRideId) return;
-    try {
-      const res = await fetch('/api/complete-ride', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ rideId: currentRideId, driverId })
-      });
-      const data = await res.json();
-      if (data.ok) {
-        document.getElementById('completeBtn').disabled = true;
-        document.getElementById('vehiclePin').setAttribute('transform', 'translate(720, 60)');
-        syncState();
-      }
-    } catch (e) {
-      log('driverLog', 'Error completing ride.');
-    }
-  }
-
-  async function sendChat(sender) {
-    if (!currentRideId) return alert('Request a ride first to start chatting!');
-    const input = document.getElementById(sender === 'Student' ? 'studentMsg' : 'driverMsg');
-    const message = input.value.trim();
-    if (!message) return;
-    input.value = '';
-
-    await fetch('/api/chat', {
+    await fetch('/api/driver-online', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ rideId: currentRideId, sender, message })
+      body: JSON.stringify({ driverId: myDriverId, name })
     });
     syncState();
   }
 
-  async function syncState() {
-    try {
-      const res = await fetch('/api/state');
-      const data = await res.json();
-      if (!data.ok) return;
+  async function requestRide() {
+    const pickup = document.getElementById('pickup').value;
+    const destination = document.getElementById('destination').value;
+    const rideType = document.getElementById('rideType').value;
 
-      const badge = document.getElementById('connStatus');
-      badge.textContent = '● Live Server Connected';
-      badge.style.background = '#22c55e';
-
-      document.getElementById('driverCountBadge').textContent =
-        `${data.drivers.length} Driver${data.drivers.length === 1 ? '' : 's'} Online`;
-
-      const ride = data.latestRide;
-      if (ride) {
-        currentRideId = ride.rideId;
-        const stateKey = `${ride.rideId}:${ride.status}`;
-
-        if (stateKey !== lastRideStatus) {
-          lastRideStatus = stateKey;
-
-          if (ride.status === 'SEARCHING') {
-            if (isDriverOnline) {
-              document.getElementById('acceptBtn').disabled = false;
-              log('driverLog', `🔔 NEW REQUEST (${ride.rideId}): ${ride.pickup} → ${ride.destination} | GH₵ ${Number(ride.fare).toFixed(2)}`);
-            }
-          } else if (ride.status === 'DRIVER_ASSIGNED') {
-            document.getElementById('acceptBtn').disabled = true;
-            if (isDriverOnline) document.getElementById('completeBtn').disabled = false;
-            log('studentLog', `✅ Driver Assigned: ${ride.driver.name} is heading to ${ride.pickup}!`);
-            log('driverLog', `✅ Trip accepted (${ride.rideId}). Proceed to ${ride.pickup}.`);
-          } else if (ride.status === 'COMPLETED') {
-            document.getElementById('acceptBtn').disabled = true;
-            document.getElementById('completeBtn').disabled = true;
-            log('studentLog', `🏁 Trip completed! Paid GH₵ ${Number(ride.fare).toFixed(2)}.`);
-            log('driverLog', `🏁 Trip completed! Earned GH₵ ${Number(ride.fare).toFixed(2)}.`);
-          }
-        }
-      }
-
-      if (data.chats && data.chats.length > 0) {
-        for (const msg of data.chats) {
-          if (!renderedChatIds.has(msg.id)) {
-            renderedChatIds.add(msg.id);
-            log('studentLog', `💬 <b>${msg.sender}:</b> ${msg.message}`);
-            log('driverLog', `💬 <b>${msg.sender}:</b> ${msg.message}`);
-          }
-        }
-      }
-    } catch (e) {
-      const badge = document.getElementById('connStatus');
-      badge.textContent = '⚠ Reconnecting...';
-      badge.style.background = '#ef4444';
-    }
+    await fetch('/api/request-ride', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pickup, destination, rideType, fare: currentFare })
+    });
+    syncState();
   }
 
-  estimateFare();
-  syncState();
-  setInterval(syncState, 1500);
-</script>
-</body>
-</html>
+  async function acceptRide() {
+    await fetch('/api/accept-ride', {
+      method: 'POST',
