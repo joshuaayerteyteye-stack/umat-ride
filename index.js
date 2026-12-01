@@ -8,18 +8,22 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
-// Serve the UMaT Ride web interface
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
 const server = http.createServer(app);
-const io = new Server(server, { cors: { origin: '*' } });
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST']
+  },
+  transports: ['polling', 'websocket']
+});
 
 const activeDrivers = new Map();
 const activeRides = new Map();
 
-// Server-side GH₵ fare calculator
 app.post('/api/estimate-fare', (req, res) => {
   const { distanceKm, rideType } = req.body;
   const rates = {
@@ -36,7 +40,6 @@ app.post('/api/estimate-fare', (req, res) => {
 io.on('connection', (socket) => {
   console.log('Connected:', socket.id);
 
-  // 1. Driver goes online in Tarkwa
   socket.on('driver:online', (driverData) => {
     activeDrivers.set(driverData.driverId, {
       ...driverData,
@@ -59,7 +62,6 @@ io.on('connection', (socket) => {
     }
   });
 
-  // 2. UMaT Student requests a ride
   socket.on('student:request_ride', (rideRequest) => {
     const rideId = `UMAT-${Date.now()}`;
     const ride = { rideId, ...rideRequest, status: 'SEARCHING' };
@@ -75,7 +77,6 @@ io.on('connection', (socket) => {
     socket.emit('ride:created', ride);
   });
 
-  // 3. Driver accepts the ride
   socket.on('driver:accept_ride', ({ rideId, driverId }) => {
     const ride = activeRides.get(rideId);
     const driver = activeDrivers.get(driverId);
@@ -90,12 +91,10 @@ io.on('connection', (socket) => {
     io.to(rideId).emit('ride:accepted', { ride, driver });
   });
 
-  // 4. Live In-App Chat
   socket.on('ride:chat', ({ rideId, sender, message }) => {
     io.to(rideId).emit('ride:chat_message', { sender, message, timestamp: Date.now() });
   });
 
-  // 5. Complete Ride
   socket.on('driver:complete_ride', ({ rideId, driverId }) => {
     const ride = activeRides.get(rideId);
     const driver = activeDrivers.get(driverId);
