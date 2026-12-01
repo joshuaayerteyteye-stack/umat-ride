@@ -3,186 +3,266 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>UMaT Ride — Tarkwa Campus Mobility</title>
+  <title>UMaT Ride | Tarkwa Campus Car Finder</title>
+
+  <!-- Leaflet Map CSS -->
+  <link rel="stylesheet" href="https://unpkg.com" />
+
   <style>
-    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
-    body { margin: 0; background: #0f172a; color: #f8fafc; }
-    header { background: #1e293b; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eab308; }
-    header h1 { margin: 0; font-size: 1.2rem; color: #eab308; }
-    .badge { background: #22c55e; color: #052e16; padding: 5px 12px; border-radius: 99px; font-size: 0.78rem; font-weight: 700; }
-    .map-wrap { background: #0b1120; border-bottom: 1px solid #334155; padding: 12px 20px; }
-    .map-title { font-size: 0.8rem; color: #94a3b8; margin-bottom: 6px; display: flex; justify-content: space-between; }
-    svg { width: 100%; height: 145px; background: #131c31; border-radius: 10px; border: 1px solid #1e293b; pointer-events: none; }
-    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; max-width: 1100px; margin: 0 auto; }
-    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
-    .card { background: #1e293b; border-radius: 12px; padding: 16px; border: 1px solid #334155; }
-    .card h2 { margin-top: 0; font-size: 1rem; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 8px; }
-    label { display: block; font-size: 0.8rem; color: #94a3b8; margin: 10px 0 4px; }
-    select, input, button { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 0.9rem; }
-    button { background: #eab308; color: #0f172a; font-weight: 700; border: none; cursor: pointer; margin-top: 12px; }
-    button:hover:not(:disabled) { background: #facc15; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.secondary { background: #3b82f6; color: #fff; }
-    button.success { background: #22c55e; color: #052e16; }
-    .fare-box { background: #0f172a; padding: 10px; border-radius: 8px; margin-top: 10px; text-align: center; font-weight: bold; color: #22c55e; font-size: 1.05rem; }
-    .status-box { background: #020617; padding: 10px; border-radius: 8px; min-height: 95px; max-height: 130px; overflow-y: auto; font-size: 0.82rem; color: #cbd5e1; margin-top: 10px; line-height: 1.5; }
-    .chat-row { display: flex; gap: 6px; margin-top: 8px; }
-    .chat-row button { width: auto; margin-top: 0; padding: 0 14px; }
+    * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { display: flex; flex-direction: column; height: 100vh; background: #0f172a; color: #f8fafc; }
+
+    /* Header */
+    header {
+      padding: 12px 18px;
+      background: #064e3b; /* UMaT Green accent */
+      border-bottom: 2px solid #eab308; /* Gold accent */
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 1000;
+    }
+    .brand { display: flex; align-items: center; gap: 10px; }
+    .brand h1 { font-size: 1.15rem; font-weight: 700; letter-spacing: 0.3px; }
+    .brand span { font-size: 0.75rem; background: #eab308; color: #0f172a; padding: 2px 7px; border-radius: 6px; font-weight: 700; }
+
+    #status {
+      font-size: 0.8rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      background: #ef4444;
+      color: #fff;
+    }
+    #status.connected { background: #22c55e; color: #052e16; }
+
+    /* Layout */
+    .main-container { display: flex; flex: 1; overflow: hidden; position: relative; }
+    #map { flex: 1; height: 100%; z-index: 1; }
+
+    /* Booking Panel */
+    .panel {
+      width: 360px;
+      background: #1e293b;
+      padding: 18px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      overflow-y: auto;
+      border-left: 1px solid #334155;
+      z-index: 500;
+    }
+    .panel h2 { font-size: 1rem; color: #facc15; }
+    .field { display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 0.8rem; color: #cbd5e1; }
+    input, select {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid #475569;
+      background: #0f172a;
+      color: #fff;
+      font-size: 0.9rem;
+    }
+    button {
+      padding: 12px;
+      border: none;
+      border-radius: 8px;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: 0.2s;
+    }
+    .btn-primary { background: #eab308; color: #0f172a; }
+    .btn-primary:hover { background: #facc15; }
+    .btn-done { background: #22c55e; color: #052e16; margin-top: 10px; width: 100%; }
+
+    /* Match Card */
+    .card {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 10px;
+      padding: 14px;
+      font-size: 0.88rem;
+      line-height: 1.5;
+    }
+    .card.matched { border-color: #22c55e; background: #052e16; }
+    .driver-list { display: flex; flex-direction: column; gap: 8px; }
+    .driver-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      background: #0f172a;
+      padding: 8px 10px;
+      border-radius: 8px;
+      font-size: 0.82rem;
+    }
+    .badge-avail { color: #4ade80; font-weight: 700; }
+    .badge-busy { color: #f87171; font-weight: 700; }
+
+    @media (max-width: 768px) {
+      .main-container { flex-direction: column; }
+      #map { height: 48vh; }
+      .panel { width: 100%; height: 52vh; border-left: none; border-top: 1px solid #334155; }
+    }
   </style>
 </head>
 <body>
 
-<header>
-  <h1>🚕 UMaT Ride — Tarkwa</h1>
-  <span class="badge" id="connStatus">● Ready (Tarkwa Live)</span>
-</header>
-
-<div class="map-wrap">
-  <div class="map-title">
-    <span>🗺️ Tarkwa Live Campus & Town Route</span>
-    <span id="routeLabel">UMaT Campus ↔ Tarkwa Main Station</span>
-  </div>
-  <svg viewBox="0 0 800 145">
-    <line x1="90" y1="80" x2="710" y2="80" stroke="#334155" stroke-width="8" stroke-linecap="round" />
-    <line x1="90" y1="80" x2="710" y2="80" stroke="#eab308" stroke-width="2" stroke-dasharray="10,10" />
-    <circle cx="90" cy="80" r="10" fill="#38bdf8" />
-    <text x="90" y="112" fill="#e2e8f0" font-size="12" text-anchor="middle" font-weight="bold">UMaT Campus</text>
-
-    <circle cx="300" cy="80" r="8" fill="#94a3b8" />
-    <text x="300" y="112" fill="#94a3b8" font-size="11" text-anchor="middle">UMaT Main Gate</text>
-
-    <circle cx="510" cy="80" r="8" fill="#94a3b8" />
-    <text x="510" y="112" fill="#94a3b8" font-size="11" text-anchor="middle">Cyanide Junction</text>
-
-    <circle cx="710" cy="80" r="10" fill="#22c55e" />
-    <text x="710" y="112" fill="#e2e8f0" font-size="12" text-anchor="middle" font-weight="bold">Tarkwa Station</text>
-
-    <g id="driverPin" transform="translate(300, 42)" style="display:none;">
-      <rect x="-42" y="-16" width="84" height="24" rx="12" fill="#eab308" />
-      <text x="0" y="0" fill="#0f172a" font-size="11" font-weight="bold" text-anchor="middle">🛺 Vehicle</text>
-    </g>
-  </svg>
-</div>
-
-<div class="grid">
-  <div class="card">
-    <h2>🎓 Student App (Book a Ride)</h2>
-    <label>Pickup Point</label>
-    <select id="pickup">
-      <option value="UMaT Main Gate" data-km="3.2">UMaT Main Gate (3.2 km)</option>
-      <option value="KT Hall" data-km="2.8">KT Hall — On Campus (2.8 km)</option>
-      <option value="Chamber of Mines Hall" data-km="3.5">Chamber of Mines Hall (3.5 km)</option>
-      <option value="Gold Refinery Hostel" data-km="1.9">Gold Refinery Hostel (1.9 km)</option>
-    </select>
-
-    <label>Destination</label>
-    <select id="destination">
-      <option value="Tarkwa Main Station" data-extra="0">Tarkwa Main Station</option>
-      <option value="Cyanide Junction" data-extra="-0.8">Cyanide Junction</option>
-      <option value="Tamso Market" data-extra="1.2">Tamso Market</option>
-      <option value="UMaT Main Gate" data-extra="-0.5">UMaT Main Gate</option>
-    </select>
-
-    <label>Ride Tier</label>
-    <select id="rideType">
-      <option value="pragia">Pragia (Tricycle — Budget)</option>
-      <option value="shared">Shared Taxi</option>
-      <option value="comfort">Comfort Drop (Private)</option>
-      <option value="van">Group Van (4–6 Students)</option>
-    </select>
-
-    <div class="fare-box" id="fareDisplay">Estimated Fare: GH₵ 13.00</div>
-    <button type="button" id="requestBtn">Request Ride Now</button>
-
-    <div class="chat-row">
-      <input id="studentMsg" placeholder="Chat with driver..." />
-      <button type="button" class="secondary" id="studentSendBtn">Send</button>
+  <header>
+    <div class="brand">
+      <h1>UMaT Ride</h1>
+      <span>TARKWA</span>
     </div>
-    <div class="status-box" id="studentLog">Ready to request a ride around Tarkwa...</div>
+    <span id="status">Connecting...</span>
+  </header>
+
+  <div class="main-container">
+    <div id="map"></div>
+
+    <aside class="panel">
+      <h2>Book a Campus Ride</h2>
+
+      <div class="field">
+        <label for="studentName">Student Name</label>
+        <input type="text" id="studentName" placeholder="e.g. Ama Mensah" />
+      </div>
+
+      <div class="field">
+        <label for="phone">Phone / WhatsApp Number</label>
+        <input type="tel" id="phone" placeholder="e.g. 024 000 0000" />
+      </div>
+
+      <div class="field">
+        <label for="pickup">Pickup Point (Campus / Hostel)</label>
+        <select id="pickup">
+          <option value="UMaT Main Gate">UMaT Main Gate</option>
+          <option value="KT Hall">KT Hall</option>
+          <option value="Chamber of Mines Hall">Chamber of Mines Hall</option>
+          <option value="Gold Refinery / Cyanide">Gold Refinery / Cyanide</option>
+          <option value="Victory / Aboso Hostels">Victory / Aboso Hostels</option>
+          <option value="Tarkwa Main Station">Tarkwa Main Station</option>
+        </select>
+      </div>
+
+      <div class="field">
+        <label for="destination">Final Destination</label>
+        <input type="text" id="destination" placeholder="e.g. Tarkwa Station, Tamso, Bogoso Junction" />
+      </div>
+
+      <button class="btn-primary" id="bookBtn">Find Available Car</button>
+
+      <div id="rideStatusBox"></div>
+
+      <div>
+        <label style="display:block; margin-bottom:6px;">Live Drivers Near UMaT (4 Active)</label>
+        <div class="driver-list" id="driverList"></div>
+      </div>
+    </aside>
   </div>
 
-  <div class="card">
-    <h2>🛺 Driver App (Tarkwa Partner)</h2>
-    <label>Driver Name & Vehicle</label>
-    <input id="driverName" value="Kwame Mensah • Yellow Pragia (WR-4421-24)" />
+  <!-- Leaflet & Socket.io -->
+  <script src="https://unpkg.com"></script>
+  <script src="https://socket.io"></script>
 
-    <button type="button" class="secondary" id="onlineBtn">1. Go Online in Tarkwa</button>
-    <button type="button" class="success" id="acceptBtn" disabled>2. Accept Incoming Ride</button>
-    <button type="button" id="completeBtn" disabled>3. Complete Trip</button>
+  <script>
+    // 1. Initialize Tarkwa / UMaT Map
+    const map = L.map('map').setView([5.2995, -1.9950], 15);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap contributors'
+    }).addTo(map);
 
-    <div class="chat-row">
-      <input id="driverMsg" placeholder="Reply to student..." />
-      <button type="button" class="secondary" id="driverSendBtn">Send</button>
-    </div>
-    <div class="status-box" id="driverLog">Offline. Click "Go Online" to receive UMaT requests...</div>
-  </div>
-</div>
+    // UMaT Campus Pin
+    L.marker([5.2985, -1.9990]).addTo(map)
+      .bindPopup('<b>UMaT Main Campus</b><br>Tarkwa, Ghana');
 
-<script>
-  window.addEventListener("DOMContentLoaded", function () {
-    var state = {
-      activeDriver: null,
-      currentRide: null,
-      chatMessages: []
-    };
-    var currentFare = 13.00;
+    // 2. Socket.io Connection (Connects automatically to the Render host)
+    const socket = io();
+    const statusBadge = document.getElementById('status');
+    const driverListEl = document.getElementById('driverList');
+    const rideStatusBox = document.getElementById('rideStatusBox');
+    let driverMarkers = {};
+    let currentRideId = null;
 
-    function updateFare() {
-      var pickupEl = document.getElementById("pickup");
-      var destEl = document.getElementById("destination");
-      var baseKm = parseFloat(pickupEl.options[pickupEl.selectedIndex].getAttribute("data-km")) || 3.2;
-      var extraKm = parseFloat(destEl.options[destEl.selectedIndex].getAttribute("data-extra")) || 0;
-      var distanceKm = Math.max(1.0, baseKm + extraKm);
-      var rideType = document.getElementById("rideType").value;
+    socket.on('connect', () => {
+      statusBadge.textContent = 'LIVE';
+      statusBadge.classList.add('connected');
+    });
 
-      var rates = {
-        pragia:  { base: 5,  perKm: 2.5 },
-        shared:  { base: 6,  perKm: 3.0 },
-        comfort: { base: 10, perKm: 5.5 },
-        van:     { base: 18, perKm: 7.5 }
-      };
-      var tier = rates[rideType] || rates.pragia;
-      currentFare = Number((tier.base + distanceKm * tier.perKm).toFixed(2));
-      document.getElementById("fareDisplay").textContent = "Estimated Fare: GH₵ " + currentFare.toFixed(2);
-    }
+    socket.on('disconnect', () => {
+      statusBadge.textContent = 'OFFLINE';
+      statusBadge.classList.remove('connected');
+    });
 
-    function render() {
-      var activeDriver = state.activeDriver;
-      var currentRide = state.currentRide;
-      var chatMessages = state.chatMessages;
-      var pin = document.getElementById("driverPin");
+    // 3. Render & Move Driver Markers on Map
+    socket.on('driversUpdate', (drivers) => {
+      driverListEl.innerHTML = '';
 
-      if (activeDriver) {
-        pin.style.display = "block";
-        document.getElementById("onlineBtn").textContent = "✔ Online in Tarkwa";
-      } else {
-        pin.style.display = "none";
-        document.getElementById("onlineBtn").textContent = "1. Go Online in Tarkwa";
+      drivers.forEach((driver) => {
+        // Update sidebar list
+        const item = document.createElement('div');
+        item.className = 'driver-item';
+        item.innerHTML = `
+          <div>
+            <strong>${driver.name}</strong><br>
+            <span style="color:#94a3b8">${driver.car} • ${driver.area}</span>
+          </div>
+          <span class="${driver.status === 'available' ? 'badge-avail' : 'badge-busy'}">
+            ${driver.status.toUpperCase()}
+          </span>
+        `;
+        driverListEl.appendChild(item);
+
+        // Update map pins
+        if (driverMarkers[driver.id]) {
+          driverMarkers[driver.id].setLatLng([driver.lat, driver.lng]);
+        } else {
+          driverMarkers[driver.id] = L.marker([driver.lat, driver.lng])
+            .addTo(map)
+            .bindPopup(`<b>${driver.name}</b><br>${driver.car}<br>Status: ${driver.status}`);
+        }
+      });
+    });
+
+    // 4. Send Ride Request
+    document.getElementById('bookBtn').addEventListener('click', () => {
+      const studentName = document.getElementById('studentName').value.trim();
+      const phone = document.getElementById('phone').value.trim();
+      const pickup = document.getElementById('pickup').value;
+      const destination = document.getElementById('destination').value.trim();
+
+      if (!studentName || !phone || !destination) {
+        alert('Please enter your name, phone number, and destination.');
+        return;
       }
 
-      var sHtml = "";
-      var dHtml = activeDriver
-        ? "✅ <b>ONLINE:</b> " + activeDriver.name + "<br>"
-        : "Offline. Click \"1. Go Online in Tarkwa\" first.<br>";
+      socket.emit('requestRide', { studentName, phone, pickup, destination });
+    });
 
-      if (!currentRide) {
-        sHtml = "Ready to request a ride around Tarkwa...";
-        document.getElementById("acceptBtn").disabled = true;
-        document.getElementById("completeBtn").disabled = true;
-      } else if (currentRide.status === "SEARCHING") {
-        sHtml = "⏳ <b>Searching drivers...</b><br>" + currentRide.pickup + " → " + currentRide.destination + " (GH₵ " + currentRide.fare.toFixed(2) + ")";
-        dHtml += "🔔 <b>NEW REQUEST (" + currentRide.rideId + "):</b> " + currentRide.pickup + " → " + currentRide.destination + " | <b>GH₵ " + currentRide.fare.toFixed(2) + "</b>";
-        document.getElementById("acceptBtn").disabled = !activeDriver;
-        document.getElementById("completeBtn").disabled = true;
-        pin.setAttribute("transform", "translate(300, 42)");
-      } else if (currentRide.status === "DRIVER_ASSIGNED") {
-        var drvName = activeDriver ? activeDriver.name : "Driver";
-        sHtml = "✅ <b>Driver Assigned!</b> " + drvName + " is on the way to " + currentRide.pickup + ".";
-        dHtml += "🚕 <b>ACTIVE TRIP (" + currentRide.rideId + "):</b> Pick up student at " + currentRide.pickup + " → " + currentRide.destination;
-        document.getElementById("acceptBtn").disabled = true;
-        document.getElementById("completeBtn").disabled = false;
-        pin.setAttribute("transform", "translate(510, 42)");
-      } else if (currentRide.status === "COMPLETED") {
-        sHtml = "🏁 <b>Trip Completed!</b> Paid GH₵ " + currentRide.fare.toFixed(2) + ". Thank you for riding UMaT Ride!";
-        dHtml += "🏁 <b>Trip Completed!</b> Earned GH₵ " + currentRide.fare.toFixed(2) + ". Ready for next student.";
-        document.getElementById("acceptBtn").disabled = true;
+    // 5. Handle Ride Match Confirmation
+    socket.on('rideMatched', (ticket) => {
+      currentRideId = ticket.rideId;
+      rideStatusBox.innerHTML = `
+        <div class="card matched">
+          <strong>Car Assigned! (${ticket.rideId})</strong><br>
+          <b>Driver:</b> ${ticket.driver.name}<br>
+          <b>Car:</b> ${ticket.driver.car}<br>
+          <b>Route:</b> ${ticket.pickup} &rarr; ${ticket.destination}<br>
+          <button class="btn-done" onclick="finishRide()">Complete / End Trip</button>
+        </div>
+      `;
+      map.setView([ticket.driver.lat, ticket.driver.lng], 16);
+    });
+
+    socket.on('rideError', (err) => {
+      rideStatusBox.innerHTML = `<div class="card" style="border-color:#ef4444;">${err.message}</div>`;
+    });
+
+    function finishRide() {
+      if (!currentRideId) return;
+      socket.emit('completeRide', { rideId: currentRideId });
+      currentRideId = null;
+      rideStatusBox.innerHTML = `<div class="card">Trip completed. Ready for next ride!</div>`;
+    }
+  </script>
+</body>
+</html>
