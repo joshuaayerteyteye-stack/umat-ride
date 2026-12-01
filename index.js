@@ -1,141 +1,109 @@
 const express = require('express');
+const http = require('http');
+const { Server } = require('socket.io');
 const cors = require('cors');
 const path = require('path');
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.static(path.join(__dirname, 'public')));
 
-// Serve PWA manifest and main web app cleanly
-app.get('/manifest.json', (req, res) => {
-  res.setHeader('Content-Type', 'application/manifest+json');
-  res.sendFile(path.join(__dirname, 'manifest.json'));
+const server = http.createServer(app);
+const io = new Server(server, {
+  cors: {
+    origin: '*',
+    methods: ['GET', 'POST']
+  }
 });
 
-app.get('/', (req, res) => {
-  res.sendFile(path.join(__dirname, 'index.html'));
-});
+// Active drivers around UMaT & Tarkwa (Supports 4 drivers)
+let drivers = [
+  { id: 'DRV-1', name: 'Kwame Mensah', car: 'Toyota Corolla • WR 4120-21', status: 'available', lat: 5.2985, lng: -1.9990, area: 'UMaT Main Gate' },
+  { id: 'DRV-2', name: 'Kofi Boateng', car: 'Hyundai Elantra • WR 8832-20', status: 'available', lat: 5.3025, lng: -1.9910, area: 'KT Hall / Cyanide' },
+  { id: 'DRV-3', name: 'Yaw Osei', car: 'Kia Morning • WR 1094-22', status: 'available', lat: 5.3060, lng: -1.9865, area: 'Tarkwa Station' },
+  { id: 'DRV-4', name: 'Esi Nyarko', car: 'Toyota Vitz • WR 5521-23', status: 'available', lat: 5.2950, lng: -1.9955, area: 'Akyempim / Tamso' }
+];
 
-// In-memory state for Tarkwa drivers, active rides, and chat
-let onlineDrivers = [];
-let currentRide = null;
-let chatMessages = [];
+let activeRides = {};
 
-// 1. Server-side GH₵ fare calculator
-app.post('/api/estimate-fare', (req, res) => {
-  const { distanceKm, rideType } = req.body || {};
-  const rates = {
-    pragia:  { base: 5,  perKm: 2.5 },
-    shared:  { base: 6,  perKm: 3.0 },
-    comfort: { base: 10, perKm: 5.5 },
-    van:     { base: 18, perKm: 7.5 }
-  };
-  const tier = rates[rideType] || rates.pragia;
-  const dist = Math.max(1.0, Number(distanceKm) || 3.2);
-  const fare = Number((tier.base + dist * tier.perKm).toFixed(2));
-  res.json({ currency: 'GHS', fare });
-});
+io.on('connection', (socket) => {
+  console.log(`User connected: ${socket.id}`);
 
-// 2. Sync live state to Student & Driver views
-app.get('/api/state', (req, res) => {
-  res.json({
-    activeDriver: onlineDrivers[0] || null,
-    onlineDrivers,
-    currentRide,
-    chatMessages
-  });
-});
+  // Send current driver locations immediately on connect
+  socket.emit('driversUpdate', drivers);
 
-// 3. Driver goes online in Tarkwa (supports up to 4 active drivers)
-app.post('/api/driver-online', (req, res) => {
-  const { driverId, name } = req.body || {};
-  const id = driverId || 'DRV-UMAT-01';
-  const driverName = (name && name.trim()) || 'Kwame Mensah • Yellow Pragia (WR-4421-24)';
-  const existing = onlineDrivers.find(d => d.driverId === id);
+  // Student requests a ride
+  socket.on('requestRide', (rideData) => {
+    const { studentName, phone, pickup, destination } = rideData;
 
-  if (existing) {
-    existing.name = driverName;
-    existing.available = true;
-  } else {
-    if (onlineDrivers.length >= 4) {
-      onlineDrivers.shift();
+    // Find first available driver
+    const assignedDriver = drivers.find((d) => d.status === 'available');
+
+    if (!assignedDriver) {
+      socket.emit('rideError', { message: 'All UMaT Ride drivers are currently busy. Try again shortly.' });
+      return;
     }
-    onlineDrivers.push({
-      driverId: id,
-      name: driverName,
-      available: true
-    });
-  }
 
-  res.json({
-    ok: true,
-    activeDriver: onlineDrivers[0],
-    onlineDrivers
+    // Mark driver busy
+    assignedDriver.status = 'busy';
+
+    const rideTicket = {
+      rideId: 'UMAT-' + Math.floor(1000 + Math.random() * 9000),
+      studentId: socket.id,
+      studentName,
+      phone,
+      pickup,
+      destination,
+      driver: assignedDriver,
+      timestamp: new Date().toLocaleTimeString()
+    };
+
+    activeRides[rideTicket.rideId] = rideTicket;
+
+    // Notify student and broadcast updated driver availability
+    socket.emit('rideMatched', rideTicket);
+    io.emit('driversUpdate', drivers);
+    io.emit('newRideBroadcast', rideTicket);
+  });
+
+  // Complete or cancel ride to free up the driver
+  socket.on('completeRide', ({ rideId }) => {
+    const ride = activeRides[rideId];
+    if (ride) {
+      const driver = drivers.find((d) => d.id === ride.driver.id);
+      if (driver) driver.status = 'available';
+      delete activeRides[rideId];
+      io.emit('driversUpdate', drivers);
+    }
+  });
+
+  // Driver live GPS update (for real driver mode)
+  socket.on('driverLocation', ({ driverId, lat, lng }) => {
+    const driver = drivers.find((d) => d.id === driverId);
+    if (driver) {
+      driver.lat = lat;
+      driver.lng = lng;
+      io.emit('driversUpdate', drivers);
+    }
+  });
+
+  socket.on('disconnect', () => {
+    console.log(`User disconnected: ${socket.id}`);
   });
 });
 
-// 4. UMaT Student requests a ride
-app.post('/api/request-ride', (req, res) => {
-  const { pickup, destination, rideType, fare } = req.body || {};
-  currentRide = {
-    rideId: `UMAT-${Date.now().toString().slice(-5)}`,
-    pickup: pickup || 'UMaT Main Gate',
-    destination: destination || 'Tarkwa Main Station',
-    rideType: rideType || 'pragia',
-    fare: Number(fare) || 13.00,
-    status: 'SEARCHING',
-    assignedDriver: null
-  };
-  chatMessages = [];
-  res.json({ ok: true, currentRide });
-});
-
-// 5. Driver accepts incoming ride
-app.post('/api/accept-ride', (req, res) => {
-  const { driverId } = req.body || {};
-  if (!currentRide || onlineDrivers.length === 0) {
-    return res.status(400).json({ error: 'No active ride or online driver' });
-  }
-  const driver = onlineDrivers.find(d => d.driverId === driverId) || onlineDrivers[0];
-  currentRide.status = 'DRIVER_ASSIGNED';
-  currentRide.assignedDriver = driver;
-  driver.available = false;
-
-  res.json({
-    ok: true,
-    currentRide,
-    activeDriver: driver
+// Subtle live movement simulation for available drivers around Tarkwa
+setInterval(() => {
+  drivers.forEach((driver) => {
+    if (driver.status === 'available') {
+      driver.lat += (Math.random() - 0.5) * 0.0006;
+      driver.lng += (Math.random() - 0.5) * 0.0006;
+    }
   });
+  io.emit('driversUpdate', drivers);
+}, 4000);
+
+const PORT = process.env.PORT || 3000;
+server.listen(PORT, () => {
+  console.log(`UMaT Ride server running on port ${PORT}`);
 });
-
-// 6. Complete trip
-app.post('/api/complete-ride', (req, res) => {
-  if (!currentRide) {
-    return res.status(400).json({ error: 'No active ride' });
-  }
-  currentRide.status = 'COMPLETED';
-  if (currentRide.assignedDriver) {
-    const drv = onlineDrivers.find(d => d.driverId === currentRide.assignedDriver.driverId);
-    if (drv) drv.available = true;
-  } else if (onlineDrivers[0]) {
-    onlineDrivers[0].available = true;
-  }
-
-  res.json({ ok: true, currentRide });
-});
-
-// 7. Live in-app chat
-app.post('/api/chat', (req, res) => {
-  const { sender, message } = req.body || {};
-  if (message && message.trim()) {
-    chatMessages.push({
-      sender: sender || 'User',
-      message: message.trim(),
-      time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    });
-  }
-  res.json({ ok: true, chatMessages });
-});
-
-const PORT = process.env.PORT || 4000;
-app.listen(PORT, () => console.log(`UMaT Ride server running on port ${PORT}`));
