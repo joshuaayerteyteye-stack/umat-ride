@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>UMaT Ride — Tarkwa Campus Mobility</title>
+  <script src="/socket.io/socket.io.js"></script>
+  <link rel="stylesheet" href="https://unpkg.com" />
+  <script src="https://unpkg.com"></script>
+  <style>
+    * { box-sizing: border-box; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: #0f172a; color: #f8fafc; }
+    header { background: #1e293b; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eab308; }
+    header h1 { margin: 0; font-size: 1.2rem; color: #eab308; }
+    .badge { background: #22c55e; color: #052e16; padding: 4px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 700; }
+    #map { height: 240px; width: 100%; border-bottom: 1px solid #334155; }
+    .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
+    @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
+    .card { background: #1e293b; border-radius: 12px; padding: 16px; border: 1px solid #334155; }
+    .card h2 { margin-top: 0; font-size: 1rem; color: #38bdf8; border-bottom: 1px solid #334155; padding-bottom: 8px; }
+    label { display: block; font-size: 0.8rem; color: #94a3b8; margin: 10px 0 4px; }
+    select, input, button { width: 100%; padding: 10px; border-radius: 8px; border: 1px solid #475569; background: #0f172a; color: #fff; font-size: 0.9rem; }
+    button { background: #eab308; color: #0f172a; font-weight: 700; border: none; cursor: pointer; margin-top: 12px; }
+    button:hover { background: #facc15; }
+    button.secondary { background: #3b82f6; color: #fff; }
+    button.success { background: #22c55e; color: #052e16; }
+    .fare-box { background: #0f172a; padding: 10px; border-radius: 8px; margin-top: 10px; text-align: center; font-weight: bold; color: #22c55e; }
+    .log { background: #020617; padding: 10px; border-radius: 8px; height: 110px; overflow-y: auto; font-size: 0.8rem; color: #cbd5e1; margin-top: 10px; }
+    .chat-row { display: flex; gap: 6px; margin-top: 8px; }
+    .chat-row button { width: auto; margin-top: 0; padding: 0 14px; }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>🚕 UMaT Ride — Tarkwa</h1>
+  <span class="badge" id="connStatus">Connecting...</span>
+</header>
+
+<div id="map"></div>
+
+<div class="grid">
+  <!-- STUDENT PANEL -->
+  <div class="card">
+    <h2>🎓 Student App (Book a Ride)</h2>
+    <label>Pickup Point</label>
+    <select id="pickup" onchange="estimateFare()">
+      <option value="UMaT Main Gate" data-km="3.2">UMaT Main Gate</option>
+      <option value="KT Hall" data-km="2.8">KT Hall (On Campus)</option>
+      <option value="Chamber of Mines Hall" data-km="3.5">Chamber of Mines Hall</option>
+      <option value="Gold Refinery Hostel" data-km="1.9">Gold Refinery Hostel</option>
+    </select>
+
+    <label>Destination</label>
+    <select id="destination">
+      <option value="Tarkwa Main Station">Tarkwa Main Station</option>
+      <option value="Cyanide Junction">Cyanide Junction</option>
+      <option value="Tamso Market">Tamso Market</option>
+      <option value="UMaT Main Gate">UMaT Main Gate</option>
+    </select>
+
+    <label>Ride Tier</label>
+    <select id="rideType" onchange="estimateFare()">
+      <option value="pragia">Pragia (Tricycle — Budget)</option>
+      <option value="shared">Shared Taxi</option>
+      <option value="comfort">Comfort Drop (Private)</option>
+      <option value="van">Group Van (4–6 Students)</option>
+    </select>
+
+    <div class="fare-box" id="fareDisplay">Estimated Fare: GH₵ 13.00</div>
+    <button onclick="requestRide()">Request Ride Now</button>
+
+    <div class="chat-row">
+      <input id="studentMsg" placeholder="Chat with driver..." />
+      <button class="secondary" onclick="sendChat('Student')">Send</button>
+    </div>
+    <div class="log" id="studentLog">Ready to request a ride around Tarkwa...</div>
+  </div>
+
+  <!-- DRIVER PANEL -->
+  <div class="card">
+    <h2>🛺 Driver App (Tarkwa Partner)</h2>
+    <label>Driver Name & Vehicle</label>
+    <input id="driverName" value="Kwame Mensah • Yellow Pragia (WR-4421-24)" />
+
+    <button class="secondary" onclick="goOnline()">1. Go Online in Tarkwa</button>
+    <button class="success" id="acceptBtn" onclick="acceptRide()" disabled>2. Accept Incoming Ride</button>
+    <button onclick="completeRide()" id="completeBtn" disabled>3. Complete Trip</button>
+
+    <div class="chat-row">
+      <input id="driverMsg" placeholder="Reply to student..." />
+      <button class="secondary" onclick="sendChat('Driver')">Send</button>
+    </div>
+    <div class="log" id="driverLog">Offline. Click "Go Online" to receive UMaT requests...</div>
+  </div>
+</div>
+
+<script>
+  const socket = io();
+  let currentRideId = null;
+  let pendingRide = null;
+  const driverId = 'DRV-' + Math.floor(1000 + Math.random() * 9000);
+
+  // Initialize Tarkwa / UMaT Map
+  const map = L.map('map').setView([5.2986, -1.9992], 14);
+  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    attribution: '© OpenStreetMap contributors'
+  }).addTo(map);
+  L.marker([5.2986, -1.9992]).addTo(map).bindPopup('<b>UMaT Campus</b><br>Tarkwa, Western Region').openPopup();
+
+  socket.on('connect', () => {
+    document.getElementById('connStatus').textContent = '● Live Socket Connected';
+  });
+
+  function log(elId, text) {
+    const box = document.getElementById(elId);
+    box.innerHTML += `<div>• ${text}</div>`;
+    box.scrollTop = box.scrollHeight;
+  }
+
+  async function estimateFare() {
+    const pickupEl = document.getElementById('pickup');
+    const distanceKm = Number(pickupEl.options[pickupEl.selectedIndex].dataset.km);
+    const rideType = document.getElementById('rideType').value;
+
+    const res = await fetch('/api/estimate-fare', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ distanceKm, rideType })
+    });
+    const data = await res.json();
+    document.getElementById('fareDisplay').textContent = `Estimated Fare: GH₵ ${data.fare.toFixed(2)}`;
+    return data.fare;
+  }
+
+  async function requestRide() {
+    const fare = await estimateFare();
+    const pickup = document.getElementById('pickup').value;
+    const destination = document.getElementById('destination').value;
+    const rideType = document.getElementById('rideType').value;
+
+    socket.emit('student:request_ride', {
+      studentId: 'STU-UMAT-01',
+      pickup,
+      destination,
+      rideType,
+      fare
+    });
+  }
+
+  socket.on('ride:created', (ride) => {
+    currentRideId = ride.rideId;
+    log('studentLog', `Searching drivers for ${ride.pickup} → ${ride.destination} (GH₵ ${ride.fare})...`);
+  });
+
+  function goOnline() {
+    const name = document.getElementById('driverName').value;
+    socket.emit('driver:online', {
+      driverId,
+      name,
+      lat: 5.2995,
+      lng: -1.9980
+    });
+    L.marker([5.2995, -1.9980]).addTo(map).bindPopup(`<b>${name}</b><br>Available`).openPopup();
+    log('driverLog', `You are ONLINE in Tarkwa as ${name}`);
+  }
+
+  socket.on('driver:new_request', (ride) => {
+    pendingRide = ride;
+    document.getElementById('acceptBtn').disabled = false;
+    log('driverLog', `🔔 NEW REQUEST: ${ride.pickup} → ${ride.destination} | GH₵ ${ride.fare}`);
+  });
+
+  function acceptRide() {
+    if (!pendingRide) return;
+    currentRideId = pendingRide.rideId;
+    socket.emit('driver:accept_ride', { rideId: currentRideId, driverId });
+    document.getElementById('acceptBtn').disabled = true;
+    document.getElementById('completeBtn').disabled = false;
+  }
+
+  socket.on('ride:accepted', ({ ride, driver }) => {
+    log('studentLog', `✅ Driver Assigned: ${driver.name} is on the way!`);
+    log('driverLog', `✅ Trip accepted (${ride.rideId}). Head to ${ride.pickup}.`);
+  });
+
+  function completeRide() {
+    if (!currentRideId) return;
+    socket.emit('driver:complete_ride', { rideId: currentRideId, driverId });
+    document.getElementById('completeBtn').disabled = true;
+  }
+
+  socket.on('ride:completed', (ride) => {
+    log('studentLog', `🏁 Trip completed! Paid GH₵ ${ride.fare}.`);
+    log('driverLog', `🏁 Trip completed! Earned GH₵ ${ride.fare}.`);
+  });
+
+  function sendChat(sender) {
+    if (!currentRideId) return alert('Request and accept a ride first to test live chat!');
+    const input = document.getElementById(sender === 'Student' ? 'studentMsg' : 'driverMsg');
+    if (!input.value.trim()) return;
+    socket.emit('ride:chat', { rideId: currentRideId, sender, message: input.value });
+    input.value = '';
+  }
+
+  socket.on('ride:chat_message', ({ sender, message }) => {
+    log('studentLog', `💬 <b>${sender}:</b> ${message}`);
+    log('driverLog', `💬 <b>${sender}:</b> ${message}`);
+  });
+
+  estimateFare();
+</script>
+</body>
+</html>
