@@ -1,6 +1,4 @@
 const express = require('express');
-const http = require('http');
-const { Server } = require('socket.io');
 const cors = require('cors');
 const path = require('path');
 
@@ -8,22 +6,17 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+// Serve the UMaT Ride web interface
 app.get('/', (req, res) => {
   res.sendFile(path.join(__dirname, 'index.html'));
 });
 
-const server = http.createServer(app);
-const io = new Server(server, {
-  cors: {
-    origin: '*',
-    methods: ['GET', 'POST']
-  },
-  transports: ['polling', 'websocket']
-});
-
+// In-memory store for Tarkwa drivers, active rides, and messages
 const activeDrivers = new Map();
 const activeRides = new Map();
+const chatMessages = [];
 
+// Server-side GH₵ fare calculator
 app.post('/api/estimate-fare', (req, res) => {
   const { distanceKm, rideType } = req.body;
   const rates = {
@@ -33,82 +26,95 @@ app.post('/api/estimate-fare', (req, res) => {
     van:     { base: 18, perKm: 7.5 }
   };
   const tier = rates[rideType] || rates.comfort;
-  const fare = Number((tier.base + distanceKm * tier.perKm).toFixed(2));
+  const fare = Number((tier.base + (Number(distanceKm) || 3) * tier.perKm).toFixed(2));
   res.json({ currency: 'GHS', fare });
 });
 
-io.on('connection', (socket) => {
-  console.log('Connected:', socket.id);
+// 1. Driver goes online in Tarkwa
+app.post('/api/driver-online', (req, res) => {
+  const { driverId, name } = req.body;
+  const driver = {
+    driverId,
+    name: name || 'Kwame Mensah • Yellow Pragia (WR-4421-24)',
+    available: true,
+    updatedAt: Date.now()
+  };
+  activeDrivers.set(driverId, driver);
+  res.json({ ok: true, driver });
+});
 
-  socket.on('driver:online', (driverData) => {
-    activeDrivers.set(driverData.driverId, {
-      ...driverData,
-      socketId: socket.id,
-      available: true
-    });
-    io.emit('drivers:nearby', Array.from(activeDrivers.values()));
-  });
+// 2. UMaT Student requests a ride
+app.post('/api/request-ride', (req, res) => {
+  const { studentId, pickup, destination, rideType, fare } = req.body;
+  const rideId = `UMAT-${Date.now().toString().slice(-5)}`;
+  const ride = {
+    rideId,
+    studentId: studentId || 'STU-UMAT-01',
+    pickup,
+    destination,
+    rideType,
+    fare,
+    status: 'SEARCHING',
+    driver: null,
+    createdAt: Date.now()
+  };
+  activeRides.set(rideId, ride);
+  res.json({ ok: true, ride });
+});
 
-  socket.on('driver:location_update', ({ driverId, lat, lng, rideId }) => {
-    const driver = activeDrivers.get(driverId);
-    if (driver) {
-      driver.lat = lat;
-      driver.lng = lng;
-    }
-    if (rideId) {
-      io.to(rideId).emit('ride:driver_moved', { lat, lng });
-    } else {
-      io.emit('drivers:nearby', Array.from(activeDrivers.values()));
-    }
-  });
+// 3. Driver accepts the ride
+app.post('/api/accept-ride', (req, res) => {
+  const { rideId, driverId } = req.body;
+  const ride = activeRides.get(rideId);
+  const driver = activeDrivers.get(driverId);
 
-  socket.on('student:request_ride', (rideRequest) => {
-    const rideId = `UMAT-${Date.now()}`;
-    const ride = { rideId, ...rideRequest, status: 'SEARCHING' };
-    activeRides.set(rideId, ride);
+  if (!ride || ride.status !== 'SEARCHING') {
+    return res.status(400).json({ ok: false, error: 'Ride not available' });
+  }
 
-    socket.join(rideId);
+  const assignedDriver = driver || { driverId, name: 'Tarkwa Partner Driver' };
+  assignedDriver.available = false;
 
-    for (const driver of activeDrivers.values()) {
-      if (driver.available) {
-        io.to(driver.socketId).emit('driver:new_request', ride);
-      }
-    }
-    socket.emit('ride:created', ride);
-  });
+  ride.status = 'DRIVER_ASSIGNED';
+  ride.driver = assignedDriver;
+  res.json({ ok: true, ride });
+});
 
-  socket.on('driver:accept_ride', ({ rideId, driverId }) => {
-    const ride = activeRides.get(rideId);
-    const driver = activeDrivers.get(driverId);
+// 4. Complete Ride
+app.post('/api/complete-ride', (req, res) => {
+  const { rideId, driverId } = req.body;
+  const ride = activeRides.get(rideId);
+  const driver = activeDrivers.get(driverId);
 
-    if (!ride || ride.status !== 'SEARCHING' || !driver) return;
+  if (ride) ride.status = 'COMPLETED';
+  if (driver) driver.available = true;
+  res.json({ ok: true, ride });
+});
 
-    ride.status = 'DRIVER_ASSIGNED';
-    ride.driverId = driverId;
-    driver.available = false;
+// 5. In-App Chat
+app.post('/api/chat', (req, res) => {
+  const { rideId, sender, message } = req.body;
+  if (!rideId || !message) return res.status(400).json({ ok: false });
+  const entry = { id: Date.now() + Math.random(), rideId, sender, message, timestamp: Date.now() };
+  chatMessages.push(entry);
+  res.json({ ok: true, entry });
+});
 
-    socket.join(rideId);
-    io.to(rideId).emit('ride:accepted', { ride, driver });
-  });
+// 6. Real-time State Sync Endpoint (Replaces Socket.IO for 100% reliability on Render)
+app.get('/api/state', (req, res) => {
+  const ridesList = Array.from(activeRides.values());
+  const latestRide = ridesList.length > 0 ? ridesList[ridesList.length - 1] : null;
+  const driversList = Array.from(activeDrivers.values());
+  const rideChats = latestRide ? chatMessages.filter(m => m.rideId === latestRide.rideId) : [];
 
-  socket.on('ride:chat', ({ rideId, sender, message }) => {
-    io.to(rideId).emit('ride:chat_message', { sender, message, timestamp: Date.now() });
-  });
-
-  socket.on('driver:complete_ride', ({ rideId, driverId }) => {
-    const ride = activeRides.get(rideId);
-    const driver = activeDrivers.get(driverId);
-    if (ride) ride.status = 'COMPLETED';
-    if (driver) driver.available = true;
-    io.to(rideId).emit('ride:completed', ride);
-  });
-
-  socket.on('disconnect', () => {
-    for (const [id, drv] of activeDrivers.entries()) {
-      if (drv.socketId === socket.id) activeDrivers.delete(id);
-    }
+  res.json({
+    ok: true,
+    serverTime: Date.now(),
+    drivers: driversList,
+    latestRide,
+    chats: rideChats
   });
 });
 
 const PORT = process.env.PORT || 4000;
-server.listen(PORT, () => console.log(`UMaT Ride server running on port ${PORT}`));
+app.listen(PORT, () => console.log(`UMaT Ride server running on port ${PORT}`));
