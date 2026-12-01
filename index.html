@@ -65,11 +65,10 @@
 </div>
 
 <div class="grid">
-  <!-- STUDENT PANEL -->
   <div class="card">
     <h2>🎓 Student App (Book a Ride)</h2>
     <label>Pickup Point</label>
-    <select id="pickup" onchange="updateFare()">
+    <select id="pickup">
       <option value="UMaT Main Gate" data-km="3.2">UMaT Main Gate (3.2 km)</option>
       <option value="KT Hall" data-km="2.8">KT Hall — On Campus (2.8 km)</option>
       <option value="Chamber of Mines Hall" data-km="3.5">Chamber of Mines Hall (3.5 km)</option>
@@ -77,7 +76,7 @@
     </select>
 
     <label>Destination</label>
-    <select id="destination" onchange="updateFare()">
+    <select id="destination">
       <option value="Tarkwa Main Station" data-extra="0">Tarkwa Main Station</option>
       <option value="Cyanide Junction" data-extra="-0.8">Cyanide Junction</option>
       <option value="Tamso Market" data-extra="1.2">Tamso Market</option>
@@ -85,7 +84,7 @@
     </select>
 
     <label>Ride Tier</label>
-    <select id="rideType" onchange="updateFare()">
+    <select id="rideType">
       <option value="pragia">Pragia (Tricycle — Budget)</option>
       <option value="shared">Shared Taxi</option>
       <option value="comfort">Comfort Drop (Private)</option>
@@ -93,94 +92,97 @@
     </select>
 
     <div class="fare-box" id="fareDisplay">Estimated Fare: GH₵ 13.00</div>
-    <button type="button" id="requestBtn" onclick="requestRide()">Request Ride Now</button>
+    <button type="button" id="requestBtn">Request Ride Now</button>
 
     <div class="chat-row">
-      <input id="studentMsg" placeholder="Chat with driver..." onkeydown="if(event.key==='Enter') sendChat('Student')" />
-      <button type="button" class="secondary" onclick="sendChat('Student')">Send</button>
+      <input id="studentMsg" placeholder="Chat with driver..." />
+      <button type="button" class="secondary" id="studentSendBtn">Send</button>
     </div>
     <div class="status-box" id="studentLog">Ready to request a ride around Tarkwa...</div>
   </div>
 
-  <!-- DRIVER PANEL -->
   <div class="card">
     <h2>🛺 Driver App (Tarkwa Partner)</h2>
     <label>Driver Name & Vehicle</label>
     <input id="driverName" value="Kwame Mensah • Yellow Pragia (WR-4421-24)" />
 
-    <button type="button" class="secondary" id="onlineBtn" onclick="goOnline()">1. Go Online in Tarkwa</button>
-    <button type="button" class="success" id="acceptBtn" onclick="acceptRide()" disabled>2. Accept Incoming Ride</button>
-    <button type="button" id="completeBtn" onclick="completeRide()" disabled>3. Complete Trip</button>
+    <button type="button" class="secondary" id="onlineBtn">1. Go Online in Tarkwa</button>
+    <button type="button" class="success" id="acceptBtn" disabled>2. Accept Incoming Ride</button>
+    <button type="button" id="completeBtn" disabled>3. Complete Trip</button>
 
     <div class="chat-row">
-      <input id="driverMsg" placeholder="Reply to student..." onkeydown="if(event.key==='Enter') sendChat('Driver')" />
-      <button type="button" class="secondary" onclick="sendChat('Driver')">Send</button>
+      <input id="driverMsg" placeholder="Reply to student..." />
+      <button type="button" class="secondary" id="driverSendBtn">Send</button>
     </div>
     <div class="status-box" id="driverLog">Offline. Click "Go Online" to receive UMaT requests...</div>
   </div>
 </div>
 
 <script>
-  // Local state so buttons ALWAYS work instantly even if backend sleeps
-  let state = {
-    activeDriver: null,
-    currentRide: null,
-    chatMessages: []
-  };
-  let currentFare = 13.00;
-
-  function updateFare() {
-    const pickupEl = document.getElementById('pickup');
-    const destEl = document.getElementById('destination');
-    const baseKm = Number(pickupEl.options[pickupEl.selectedIndex].dataset.km) || 3.2;
-    const extraKm = Number(destEl.options[destEl.selectedIndex].dataset.extra) || 0;
-    const distanceKm = Math.max(1.0, baseKm + extraKm);
-    const rideType = document.getElementById('rideType').value;
-
-    const rates = {
-      pragia:  { base: 5,  perKm: 2.5 },
-      shared:  { base: 6,  perKm: 3.0 },
-      comfort: { base: 10, perKm: 5.5 },
-      van:     { base: 18, perKm: 7.5 }
+  window.addEventListener("DOMContentLoaded", function () {
+    var state = {
+      activeDriver: null,
+      currentRide: null,
+      chatMessages: []
     };
-    const tier = rates[rideType] || rates.pragia;
-    currentFare = Number((tier.base + distanceKm * tier.perKm).toFixed(2));
-    document.getElementById('fareDisplay').textContent = `Estimated Fare: GH₵ ${currentFare.toFixed(2)}`;
-  }
+    var currentFare = 13.00;
 
-  function render() {
-    const { activeDriver, currentRide, chatMessages } = state;
-    const pin = document.getElementById('driverPin');
+    function updateFare() {
+      var pickupEl = document.getElementById("pickup");
+      var destEl = document.getElementById("destination");
+      var baseKm = parseFloat(pickupEl.options[pickupEl.selectedIndex].getAttribute("data-km")) || 3.2;
+      var extraKm = parseFloat(destEl.options[destEl.selectedIndex].getAttribute("data-extra")) || 0;
+      var distanceKm = Math.max(1.0, baseKm + extraKm);
+      var rideType = document.getElementById("rideType").value;
 
-    if (activeDriver) {
-      pin.style.display = 'block';
-      document.getElementById('onlineBtn').textContent = '✔ Online in Tarkwa';
-    } else {
-      pin.style.display = 'none';
-      document.getElementById('onlineBtn').textContent = '1. Go Online in Tarkwa';
+      var rates = {
+        pragia:  { base: 5,  perKm: 2.5 },
+        shared:  { base: 6,  perKm: 3.0 },
+        comfort: { base: 10, perKm: 5.5 },
+        van:     { base: 18, perKm: 7.5 }
+      };
+      var tier = rates[rideType] || rates.pragia;
+      currentFare = Number((tier.base + distanceKm * tier.perKm).toFixed(2));
+      document.getElementById("fareDisplay").textContent = "Estimated Fare: GH₵ " + currentFare.toFixed(2);
     }
 
-    let sHtml = '';
-    let dHtml = activeDriver
-      ? `✅ <b>ONLINE:</b> ${activeDriver.name}<br>`
-      : `Offline. Click "1. Go Online in Tarkwa" first.<br>`;
+    function render() {
+      var activeDriver = state.activeDriver;
+      var currentRide = state.currentRide;
+      var chatMessages = state.chatMessages;
+      var pin = document.getElementById("driverPin");
 
-    if (!currentRide) {
-      sHtml = 'Ready to request a ride around Tarkwa...';
-      document.getElementById('acceptBtn').disabled = true;
-      document.getElementById('completeBtn').disabled = true;
-    } else if (currentRide.status === 'SEARCHING') {
-      sHtml = `⏳ <b>Searching drivers...</b><br>${currentRide.pickup} → ${currentRide.destination} (GH₵ ${currentRide.fare.toFixed(2)})`;
-      dHtml += `🔔 <b>NEW REQUEST (${currentRide.rideId}):</b> ${currentRide.pickup} → ${currentRide.destination} | <b>GH₵ ${currentRide.fare.toFixed(2)}</b>`;
-      document.getElementById('acceptBtn').disabled = !activeDriver;
-      document.getElementById('completeBtn').disabled = true;
-      pin.setAttribute('transform', 'translate(300, 42)');
-    } else if (currentRide.status === 'DRIVER_ASSIGNED') {
-      sHtml = `✅ <b>Driver Assigned!</b> ${activeDriver ? activeDriver.name : 'Driver'} is on the way to ${currentRide.pickup}.`;
-      dHtml += `🚕 <b>ACTIVE TRIP (${currentRide.rideId}):</b> Pick up student at ${currentRide.pickup} → ${currentRide.destination}`;
-      document.getElementById('acceptBtn').disabled = true;
-      document.getElementById('completeBtn').disabled = false;
-      pin.setAttribute('transform', 'translate(510, 42)');
-    } else if (currentRide.status === 'COMPLETED') {
-      sHtml = `🏁 <b>Trip Completed!</b> Paid GH₵ ${currentRide.fare.toFixed(2)}. Thank you for riding UMaT Ride!`;
-      dHtml += `🏁 <b>Trip Completed!</b> Earned GH₵ ${currentRide.fare.toFixed(2)}. Ready for next student.`;
+      if (activeDriver) {
+        pin.style.display = "block";
+        document.getElementById("onlineBtn").textContent = "✔ Online in Tarkwa";
+      } else {
+        pin.style.display = "none";
+        document.getElementById("onlineBtn").textContent = "1. Go Online in Tarkwa";
+      }
+
+      var sHtml = "";
+      var dHtml = activeDriver
+        ? "✅ <b>ONLINE:</b> " + activeDriver.name + "<br>"
+        : "Offline. Click \"1. Go Online in Tarkwa\" first.<br>";
+
+      if (!currentRide) {
+        sHtml = "Ready to request a ride around Tarkwa...";
+        document.getElementById("acceptBtn").disabled = true;
+        document.getElementById("completeBtn").disabled = true;
+      } else if (currentRide.status === "SEARCHING") {
+        sHtml = "⏳ <b>Searching drivers...</b><br>" + currentRide.pickup + " → " + currentRide.destination + " (GH₵ " + currentRide.fare.toFixed(2) + ")";
+        dHtml += "🔔 <b>NEW REQUEST (" + currentRide.rideId + "):</b> " + currentRide.pickup + " → " + currentRide.destination + " | <b>GH₵ " + currentRide.fare.toFixed(2) + "</b>";
+        document.getElementById("acceptBtn").disabled = !activeDriver;
+        document.getElementById("completeBtn").disabled = true;
+        pin.setAttribute("transform", "translate(300, 42)");
+      } else if (currentRide.status === "DRIVER_ASSIGNED") {
+        var drvName = activeDriver ? activeDriver.name : "Driver";
+        sHtml = "✅ <b>Driver Assigned!</b> " + drvName + " is on the way to " + currentRide.pickup + ".";
+        dHtml += "🚕 <b>ACTIVE TRIP (" + currentRide.rideId + "):</b> Pick up student at " + currentRide.pickup + " → " + currentRide.destination;
+        document.getElementById("acceptBtn").disabled = true;
+        document.getElementById("completeBtn").disabled = false;
+        pin.setAttribute("transform", "translate(510, 42)");
+      } else if (currentRide.status === "COMPLETED") {
+        sHtml = "🏁 <b>Trip Completed!</b> Paid GH₵ " + currentRide.fare.toFixed(2) + ". Thank you for riding UMaT Ride!";
+        dHtml += "🏁 <b>Trip Completed!</b> Earned GH₵ " + currentRide.fare.toFixed(2) + ". Ready for next student.";
+        document.getElementById("acceptBtn").disabled = true;
