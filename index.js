@@ -8,6 +8,7 @@ app.use(express.json());
 
 // Serve PWA manifest and main web app
 app.get('/manifest.json', (req, res) => {
+  res.setHeader('Content-Type', 'application/manifest+json');
   res.sendFile(path.join(__dirname, 'manifest.json'));
 });
 
@@ -19,7 +20,7 @@ let onlineDrivers = [];
 let currentRide = null;
 let chatMessages = [];
 
-// Calculate GH₵ fare server-side
+// Server-side GH₵ fare calculator
 app.post('/api/estimate-fare', (req, res) => {
   const { distanceKm, rideType } = req.body || {};
   const rates = {
@@ -34,7 +35,7 @@ app.post('/api/estimate-fare', (req, res) => {
   res.json({ currency: 'GHS', fare });
 });
 
-// Sync state to Student & Driver views
+// Sync live state to Student & Driver views
 app.get('/api/state', (req, res) => {
   res.json({ onlineDrivers, currentRide, chatMessages });
 });
