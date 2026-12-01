@@ -5,8 +5,8 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UMaT Ride | Tarkwa Campus Car Finder</title>
 
-  <!-- Leaflet Map CSS -->
-  <link rel="stylesheet" href="https://unpkg.com" />
+  <!-- Leaflet Map CSS via jsDelivr (Reliable CDN) -->
+  <link rel="stylesheet" href="https://jsdelivr.net" />
 
   <style>
     * { box-sizing: border-box; margin: 0; padding: 0; font-family: system-ui, -apple-system, sans-serif; }
@@ -15,8 +15,8 @@
     /* Header */
     header {
       padding: 12px 18px;
-      background: #064e3b; /* UMaT Green accent */
-      border-bottom: 2px solid #eab308; /* Gold accent */
+      background: #064e3b;
+      border-bottom: 2px solid #eab308;
       display: flex;
       justify-content: space-between;
       align-items: center;
@@ -38,7 +38,7 @@
 
     /* Layout */
     .main-container { display: flex; flex: 1; overflow: hidden; position: relative; }
-    #map { flex: 1; height: 100%; z-index: 1; }
+    #map { flex: 1; height: 100%; z-index: 1; background: #1e293b; }
 
     /* Booking Panel */
     .panel {
@@ -160,22 +160,26 @@
     </aside>
   </div>
 
-  <!-- Leaflet & Socket.io -->
-  <script src="https://unpkg.com"></script>
-  <script src="https://socket.io"></script>
+  <!-- Leaflet JS via jsDelivr + Local Socket.io client served directly by your Render server -->
+  <script src="https://jsdelivr.net"></script>
+  <script src="/socket.io/socket.io.js"></script>
 
   <script>
-    // 1. Initialize Tarkwa / UMaT Map
-    const map = L.map('map').setView([5.2995, -1.9950], 15);
-    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      attribution: '&copy; OpenStreetMap contributors'
-    }).addTo(map);
+    // 1. Safely Initialize Tarkwa / UMaT Map
+    let map = null;
+    if (typeof L !== 'undefined') {
+      map = L.map('map').setView([5.2995, -1.9950], 15);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '&copy; OpenStreetMap contributors'
+      }).addTo(map);
 
-    // UMaT Campus Pin
-    L.marker([5.2985, -1.9990]).addTo(map)
-      .bindPopup('<b>UMaT Main Campus</b><br>Tarkwa, Ghana');
+      L.marker([5.2985, -1.9990]).addTo(map)
+        .bindPopup('<b>UMaT Main Campus</b><br>Tarkwa, Ghana');
+    } else {
+      document.getElementById('map').innerHTML = '<div style="padding:20px;color:#94a3b8;">Map tiles offline — booking and live driver tracking remain active.</div>';
+    }
 
-    // 2. Socket.io Connection (Connects automatically to the Render host)
+    // 2. Socket.io Connection (Loaded directly from your Render Express server)
     const socket = io();
     const statusBadge = document.getElementById('status');
     const driverListEl = document.getElementById('driverList');
@@ -198,7 +202,6 @@
       driverListEl.innerHTML = '';
 
       drivers.forEach((driver) => {
-        // Update sidebar list
         const item = document.createElement('div');
         item.className = 'driver-item';
         item.innerHTML = `
@@ -212,13 +215,14 @@
         `;
         driverListEl.appendChild(item);
 
-        // Update map pins
-        if (driverMarkers[driver.id]) {
-          driverMarkers[driver.id].setLatLng([driver.lat, driver.lng]);
-        } else {
-          driverMarkers[driver.id] = L.marker([driver.lat, driver.lng])
-            .addTo(map)
-            .bindPopup(`<b>${driver.name}</b><br>${driver.car}<br>Status: ${driver.status}`);
+        if (map) {
+          if (driverMarkers[driver.id]) {
+            driverMarkers[driver.id].setLatLng([driver.lat, driver.lng]);
+          } else {
+            driverMarkers[driver.id] = L.marker([driver.lat, driver.lng])
+              .addTo(map)
+              .bindPopup(`<b>${driver.name}</b><br>${driver.car}<br>Status: ${driver.status}`);
+          }
         }
       });
     });
@@ -250,7 +254,9 @@
           <button class="btn-done" onclick="finishRide()">Complete / End Trip</button>
         </div>
       `;
-      map.setView([ticket.driver.lat, ticket.driver.lng], 16);
+      if (map) {
+        map.setView([ticket.driver.lat, ticket.driver.lng], 16);
+      }
     });
 
     socket.on('rideError', (err) => {
