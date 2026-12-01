@@ -4,7 +4,8 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>UMaT Ride — Tarkwa Campus Mobility</title>
-  <script src="https://socket.io"></script>
+  <!-- Load Socket.IO directly from your own Render server (never blocked) -->
+  <script src="/socket.io/socket.io.js"></script>
   <link rel="stylesheet" href="https://unpkg.com" />
   <script src="https://unpkg.com"></script>
   <style>
@@ -13,7 +14,7 @@
     header { background: #1e293b; padding: 14px 20px; display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #eab308; }
     header h1 { margin: 0; font-size: 1.2rem; color: #eab308; }
     .badge { background: #f59e0b; color: #052e16; padding: 4px 10px; border-radius: 99px; font-size: 0.75rem; font-weight: 700; }
-    #map { height: 240px; width: 100%; border-bottom: 1px solid #334155; }
+    #map { height: 220px; width: 100%; background: #1e293b; border-bottom: 1px solid #334155; display: flex; align-items: center; justify-content: center; color: #94a3b8; font-size: 0.9rem; }
     .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; padding: 16px; }
     @media (max-width: 768px) { .grid { grid-template-columns: 1fr; } }
     .card { background: #1e293b; border-radius: 12px; padding: 16px; border: 1px solid #334155; }
@@ -25,7 +26,7 @@
     button.secondary { background: #3b82f6; color: #fff; }
     button.success { background: #22c55e; color: #052e16; }
     .fare-box { background: #0f172a; padding: 10px; border-radius: 8px; margin-top: 10px; text-align: center; font-weight: bold; color: #22c55e; }
-    .log { background: #020617; padding: 10px; border-radius: 8px; height: 110px; overflow-y: auto; font-size: 0.8rem; color: #cbd5e1; margin-top: 10px; }
+    .log { background: #020617; padding: 10px; border-radius: 8px; height: 120px; overflow-y: auto; font-size: 0.8rem; color: #cbd5e1; margin-top: 10px; }
     .chat-row { display: flex; gap: 6px; margin-top: 8px; }
     .chat-row button { width: auto; margin-top: 0; padding: 0 14px; }
   </style>
@@ -37,7 +38,7 @@
   <span class="badge" id="connStatus">Connecting...</span>
 </header>
 
-<div id="map"></div>
+<div id="map">📍 Tarkwa Campus Zone (UMaT Main Gate • KT Hall • Tarkwa Station)</div>
 
 <div class="grid">
   <!-- STUDENT PANEL -->
@@ -96,38 +97,82 @@
 </div>
 
 <script>
-  const socket = io({ transports: ['polling', 'websocket'] });
-  let currentRideId = null;
-  let pendingRide = null;
-  const driverId = 'DRV-' + Math.floor(1000 + Math.random() * 9000);
-
-  // Initialize Tarkwa / UMaT Map
-  const map = L.map('map').setView([5.2986, -1.9992], 14);
-  L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-    attribution: '© OpenStreetMap contributors'
-  }).addTo(map);
-  L.marker([5.2986, -1.9992]).addTo(map).bindPopup('<b>UMaT Campus</b><br>Tarkwa, Western Region').openPopup();
-
   function log(elId, text) {
     const box = document.getElementById(elId);
     box.innerHTML += `<div>• ${text}</div>`;
     box.scrollTop = box.scrollHeight;
   }
 
-  socket.on('connect', () => {
-    const badge = document.getElementById('connStatus');
-    badge.textContent = '● Live Socket Connected';
-    badge.style.background = '#22c55e';
-    log('studentLog', 'Connected to UMaT Ride live server.');
-    log('driverLog', 'Connected to UMaT Ride live server.');
-  });
+  // Safely initialize Leaflet map without blocking Socket.IO if external CDN fails
+  let map = null;
+  try {
+    if (typeof L !== 'undefined') {
+      document.getElementById('map').innerHTML = '';
+      map = L.map('map').setView([5.2986, -1.9992], 14);
+      L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap'
+      }).addTo(map);
+      L.marker([5.2986, -1.9992]).addTo(map).bindPopup('<b>UMaT Campus</b><br>Tarkwa').openPopup();
+    }
+  } catch (e) {
+    console.warn('Map skipped:', e);
+  }
 
-  socket.on('connect_error', (err) => {
+  // Initialize Socket.IO
+  let socket = null;
+  let currentRideId = null;
+  let pendingRide = null;
+  const driverId = 'DRV-' + Math.floor(1000 + Math.random() * 9000);
+
+  if (typeof io === 'undefined') {
     const badge = document.getElementById('connStatus');
-    badge.textContent = '⚠ Connection Error';
+    badge.textContent = '⚠ Socket Script Missing';
     badge.style.background = '#ef4444';
-    log('studentLog', 'Socket error: ' + err.message);
-  });
+    log('studentLog', 'Error: /socket.io/socket.io.js did not load.');
+  } else {
+    socket = io({ transports: ['polling', 'websocket'] });
+
+    socket.on('connect', () => {
+      const badge = document.getElementById('connStatus');
+      badge.textContent = '● Live Socket Connected';
+      badge.style.background = '#22c55e';
+      log('studentLog', 'Connected to UMaT Ride live server!');
+      log('driverLog', 'Connected to UMaT Ride live server!');
+    });
+
+    socket.on('connect_error', (err) => {
+      const badge = document.getElementById('connStatus');
+      badge.textContent = '⚠ Error: ' + err.message;
+      badge.style.background = '#ef4444';
+      log('studentLog', 'Socket error: ' + err.message);
+    });
+
+    socket.on('ride:created', (ride) => {
+      currentRideId = ride.rideId;
+      log('studentLog', `Searching drivers for ${ride.pickup} → ${ride.destination} (GH₵ ${ride.fare})...`);
+    });
+
+    socket.on('driver:new_request', (ride) => {
+      pendingRide = ride;
+      document.getElementById('acceptBtn').disabled = false;
+      log('driverLog', `🔔 NEW REQUEST: ${ride.pickup} → ${ride.destination} | GH₵ ${ride.fare}`);
+    });
+
+    socket.on('ride:accepted', ({ ride, driver }) => {
+      log('studentLog', `✅ Driver Assigned: ${driver.name} is on the way!`);
+      log('driverLog', `✅ Trip accepted (${ride.rideId}). Head to ${ride.pickup}.`);
+    });
+
+    socket.on('ride:completed', (ride) => {
+      log('studentLog', `🏁 Trip completed! Paid GH₵ ${ride.fare}.`);
+      log('driverLog', `🏁 Trip completed! Earned GH₵ ${ride.fare}.`);
+    });
+
+    socket.on('ride:chat_message', ({ sender, message }) => {
+      log('studentLog', `💬 <b>${sender}:</b> ${message}`);
+      log('driverLog', `💬 <b>${sender}:</b> ${message}`);
+    });
+  }
 
   async function estimateFare() {
     const pickupEl = document.getElementById('pickup');
@@ -149,8 +194,8 @@
   }
 
   async function requestRide() {
-    if (!socket.connected) {
-      log('studentLog', '⏳ Still connecting to server... please wait a few seconds.');
+    if (!socket || !socket.connected) {
+      log('studentLog', '⏳ Still connecting... wait 2 seconds and click again.');
       return;
     }
     const fare = await estimateFare();
@@ -158,7 +203,6 @@
     const destination = document.getElementById('destination').value;
     const rideType = document.getElementById('rideType').value;
 
-    log('studentLog', 'Sending ride request...');
     socket.emit('student:request_ride', {
       studentId: 'STU-UMAT-01',
       pickup,
@@ -168,14 +212,9 @@
     });
   }
 
-  socket.on('ride:created', (ride) => {
-    currentRideId = ride.rideId;
-    log('studentLog', `Searching drivers for ${ride.pickup} → ${ride.destination} (GH₵ ${ride.fare})...`);
-  });
-
   function goOnline() {
-    if (!socket.connected) {
-      log('driverLog', '⏳ Still connecting to server... please wait a few seconds.');
+    if (!socket || !socket.connected) {
+      log('driverLog', '⏳ Still connecting... wait 2 seconds and click again.');
       return;
     }
     const name = document.getElementById('driverName').value;
@@ -185,54 +224,14 @@
       lat: 5.2995,
       lng: -1.9980
     });
-    L.marker([5.2995, -1.9980]).addTo(map).bindPopup(`<b>${name}</b><br>Available`).openPopup();
+    if (map) {
+      L.marker([5.2995, -1.9980]).addTo(map).bindPopup(`<b>${name}</b><br>Available`).openPopup();
+    }
     log('driverLog', `✅ You are ONLINE in Tarkwa as ${name}`);
   }
-
-  socket.on('driver:new_request', (ride) => {
-    pendingRide = ride;
-    document.getElementById('acceptBtn').disabled = false;
-    log('driverLog', `🔔 NEW REQUEST: ${ride.pickup} → ${ride.destination} | GH₵ ${ride.fare}`);
-  });
 
   function acceptRide() {
     if (!pendingRide) return;
     currentRideId = pendingRide.rideId;
     socket.emit('driver:accept_ride', { rideId: currentRideId, driverId });
     document.getElementById('acceptBtn').disabled = true;
-    document.getElementById('completeBtn').disabled = false;
-  }
-
-  socket.on('ride:accepted', ({ ride, driver }) => {
-    log('studentLog', `✅ Driver Assigned: ${driver.name} is on the way!`);
-    log('driverLog', `✅ Trip accepted (${ride.rideId}). Head to ${ride.pickup}.`);
-  });
-
-  function completeRide() {
-    if (!currentRideId) return;
-    socket.emit('driver:complete_ride', { rideId: currentRideId, driverId });
-    document.getElementById('completeBtn').disabled = true;
-  }
-
-  socket.on('ride:completed', (ride) => {
-    log('studentLog', `🏁 Trip completed! Paid GH₵ ${ride.fare}.`);
-    log('driverLog', `🏁 Trip completed! Earned GH₵ ${ride.fare}.`);
-  });
-
-  function sendChat(sender) {
-    if (!currentRideId) return alert('Request and accept a ride first to test live chat!');
-    const input = document.getElementById(sender === 'Student' ? 'studentMsg' : 'driverMsg');
-    if (!input.value.trim()) return;
-    socket.emit('ride:chat', { rideId: currentRideId, sender, message: input.value });
-    input.value = '';
-  }
-
-  socket.on('ride:chat_message', ({ sender, message }) => {
-    log('studentLog', `💬 <b>${sender}:</b> ${message}`);
-    log('driverLog', `💬 <b>${sender}:</b> ${message}`);
-  });
-
-  estimateFare();
-</script>
-</body>
-</html>
