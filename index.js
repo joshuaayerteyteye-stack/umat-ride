@@ -19,8 +19,9 @@ let onlineDrivers = [];
 let currentRide = null;
 let chatMessages = [];
 
+// Calculate GH₵ fare server-side
 app.post('/api/estimate-fare', (req, res) => {
-  const { distanceKm, rideType } = req.body;
+  const { distanceKm, rideType } = req.body || {};
   const rates = {
     pragia:  { base: 5,  perKm: 2.5 },
     shared:  { base: 6,  perKm: 3.0 },
@@ -28,16 +29,19 @@ app.post('/api/estimate-fare', (req, res) => {
     van:     { base: 18, perKm: 7.5 }
   };
   const tier = rates[rideType] || rates.comfort;
-  const fare = Number((tier.base + distanceKm * tier.perKm).toFixed(2));
+  const dist = Number(distanceKm) || 3.2;
+  const fare = Number((tier.base + dist * tier.perKm).toFixed(2));
   res.json({ currency: 'GHS', fare });
 });
 
+// Sync state to Student & Driver views
 app.get('/api/state', (req, res) => {
   res.json({ onlineDrivers, currentRide, chatMessages });
 });
 
+// 1. Driver goes online in Tarkwa
 app.post('/api/driver-online', (req, res) => {
-  const { driverId, name } = req.body;
+  const { driverId, name } = req.body || {};
   const id = driverId || `DRV-${Date.now().toString().slice(-4)}`;
   const existing = onlineDrivers.find(d => d.driverId === id);
 
@@ -54,14 +58,15 @@ app.post('/api/driver-online', (req, res) => {
   res.json({ ok: true, onlineDrivers });
 });
 
+// 2. UMaT Student requests a ride
 app.post('/api/request-ride', (req, res) => {
-  const { pickup, destination, rideType, fare } = req.body;
+  const { pickup, destination, rideType, fare } = req.body || {};
   currentRide = {
     rideId: `UMAT-${Date.now().toString().slice(-5)}`,
-    pickup,
-    destination,
-    rideType,
-    fare,
+    pickup: pickup || 'UMaT Main Gate',
+    destination: destination || 'Tarkwa Main Station',
+    rideType: rideType || 'pragia',
+    fare: Number(fare) || 13.00,
     status: 'SEARCHING',
     assignedDriver: null
   };
@@ -69,6 +74,7 @@ app.post('/api/request-ride', (req, res) => {
   res.json({ ok: true, currentRide });
 });
 
+// 3. Driver accepts incoming ride
 app.post('/api/accept-ride', (req, res) => {
   const { driverId } = req.body || {};
   if (!currentRide || onlineDrivers.length === 0) {
@@ -81,8 +87,11 @@ app.post('/api/accept-ride', (req, res) => {
   res.json({ ok: true, currentRide, driver });
 });
 
+// 4. Complete trip
 app.post('/api/complete-ride', (req, res) => {
-  if (!currentRide) return res.status(400).json({ error: 'No active ride' });
+  if (!currentRide) {
+    return res.status(400).json({ error: 'No active ride' });
+  }
   currentRide.status = 'COMPLETED';
   if (currentRide.assignedDriver) {
     const drv = onlineDrivers.find(d => d.driverId === currentRide.assignedDriver.driverId);
@@ -91,11 +100,12 @@ app.post('/api/complete-ride', (req, res) => {
   res.json({ ok: true, currentRide });
 });
 
+// 5. Live in-app chat
 app.post('/api/chat', (req, res) => {
-  const { sender, message } = req.body;
+  const { sender, message } = req.body || {};
   if (message && message.trim()) {
     chatMessages.push({
-      sender,
+      sender: sender || 'User',
       message: message.trim(),
       time: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
     });
